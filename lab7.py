@@ -30,27 +30,39 @@ def save_sent_news(link):
 # ================== ПАРСИНГ ОДНІЄЇ НОВИНИ ==================
 def get_news_content(link):
     """
-    Отримуємо заголовок, текст та картинки новини
-    за її посиланням
+    Отримуємо заголовок, текст і картинки новини
     """
+
     response = requests.get(link)
+
     if response.status_code != 200:
         return None
+
     soup = BeautifulSoup(response.text, "html.parser")
+
     # Заголовок
     title_tag = soup.find("h1")
+
     title = title_tag.get_text(strip=True) if title_tag else "Без заголовка"
+
     # Текст новини
-    paragraphs = soup.select("article.col-lg-8 p")
-    text = "\n".join(p.get_text(strip=True) for p in paragraphs)
+    paragraphs = soup.select("div.wysiwyg p")
+
+    text = "\n".join(
+        p.get_text(strip=True)
+        for p in paragraphs
+    )
+
     # Картинки
     images = []
-    for img in soup.select("article.col-lg-8 img"):
+
+    for img in soup.select("figure img"):
+
         src = img.get("src")
+
         if src:
-            if not src.startswith("http"):
-                src = "https://kbpz.kntu.kr.ua" + src
             images.append(src)
+
     return {
         "title": title,
         "text": text,
@@ -60,34 +72,43 @@ def get_news_content(link):
 # ================== ОТРИМАННЯ СПИСКУ НОВИН ==================
 def get_news():
     """
-    Парсимо сторінку новин
-    та отримуємо посилання на кілька останніх
+    Отримуємо останні новини з Radiosvoboda
     """
+
     response = requests.get(URL)
+
     if response.status_code != 200:
         return []
+
     soup = BeautifulSoup(response.text, "html.parser")
+
     news_list = []
-    # Головна новина
-    main_news = soup.find("article", class_="post-news-wide")
-    if main_news:
-        link = "https://kbpz.kntu.kr.ua" + main_news.find("a")["href"]
-        content = get_news_content(link)
-        if content:
-            news_list.append(content)
-    # Картки новин
-    cards = soup.select("div.card.news-card")[:2]
-    for card in cards:
-        a_tag = card.find("a")
+
+    articles = soup.select("div.media-block")
+
+    for article in articles[:3]:
+
+        a_tag = article.find("a")
+
         if not a_tag:
             continue
-        link = "https://kbpz.kntu.kr.ua" + a_tag["href"]
+
+        href = a_tag.get("href")
+
+        if not href:
+            continue
+
+        if not href.startswith("http"):
+            link = "https://www.radiosvoboda.org" + href
+        else:
+            link = href
+
         content = get_news_content(link)
+
         if content:
             news_list.append(content)
 
     return news_list
-
 # ================== НАДСИЛАННЯ НОВИН ==================
 
 def send_news(message):
@@ -133,8 +154,8 @@ def auto_news_checker():
 
 # ================== КОМАНДИ БОТА ==================
 
-@bot.message_handler(commands=["start"])
-def start(message):
+@bot.message_handler(commands=["inf"])
+def inf(message):
     bot.send_message(
         message.chat.id,
         "Привіт! 📰 Я бот, який надсилає новини з сайту."
@@ -161,5 +182,7 @@ def start(message):
 print("Бот запущений ✅")
 
 threading.Thread(target=auto_news_checker, daemon=True).start()
+
+bot.remove_webhook()
 
 bot.infinity_polling()
