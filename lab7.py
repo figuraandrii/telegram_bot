@@ -2,9 +2,12 @@ import telebot
 import requests
 import os
 from bs4 import BeautifulSoup
+import threading
+import time 
 # ================== НАЛАШТУВАННЯ ==================
 TOKEN = "8057748698:AAE_8v9-c_luc280tC0iHlyzdN4IS-VforI"
 bot = telebot.TeleBot(TOKEN)
+active_chats = set()
 URL = "https://www.radiosvoboda.org/z/630"
 FILE_SENT_NEWS = "sent_news.txt"
 # ================== РОБОТА З ФАЙЛОМ ==================
@@ -113,6 +116,20 @@ def send_news(message):
         save_sent_news(news["link"])
     if not new_found:
         bot.send_message(message.chat.id, "Нових новин поки що немає 🙂")
+             
+def auto_news_checker():
+    while True:
+        print("Перевірка новин...")
+
+        for chat_id in list(active_chats):
+            # створюємо "фейкове" повідомлення
+            class FakeMessage:
+                def __init__(self, chat_id):
+                    self.chat = type("Chat", (), {"id": chat_id})
+
+            send_news(FakeMessage(chat_id))
+
+        time.sleep(3600)  # 1 година
 
 # ================== КОМАНДИ БОТА ==================
 
@@ -131,8 +148,18 @@ def help_command(message):
         message.chat.id,
         "/news — отримати останні новини"
     )
+@bot.message_handler(commands=["start"])
+def start(message):
+    active_chats.add(message.chat.id)
+    bot.send_message(
+        message.chat.id,
+        "Привіт! 📰 Я бот, який надсилає новини з сайту."
+    )
 
 # ================== ЗАПУСК ==================
 
 print("Бот запущений ✅")
+
+threading.Thread(target=auto_news_checker, daemon=True).start()
+
 bot.infinity_polling()
